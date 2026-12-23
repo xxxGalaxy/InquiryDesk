@@ -1,0 +1,73 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inquiry Desk · 询盘审核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#162e3e;font:15px/1.6 -apple-system,BlinkMacSystemFont,Arial,'Noto Sans CJK SC',sans-serif}
+main,nav>div{max-width:1230px;margin:auto;padding:0 28px}
+nav{background:#0e2b3a;color:white}nav>div,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}nav>div{height:66px}
+strong{letter-spacing:-.5px;font-size:21px}strong i{display:inline-block;transform:rotate(-16deg);width:10px;height:18px;border-radius:2px;background:#48dcb1;box-shadow:13px 0 #98f2d8;margin-right:24px;vertical-align:-1px}
+small,.muted{color:#5a7281;font-size:13px}nav small{color:#a1e6d1}h1,h2,p{margin:0}h1{font-size:27px}h2{font-size:17px;margin-bottom:12px}
+button,a{border:1px solid #cbd8dc;background:white;text-decoration:none;color:#214255;padding:9px 15px;font:inherit;font-size:14px;font-weight:600;border-radius:8px;cursor:pointer}
+.primary{background:#006f60;border-color:#006f60;color:white}button:hover,a:hover{filter:brightness(.94)}button:disabled{opacity:.45;cursor:default}
+header{margin:24px 0 18px}section,.steps{background:white;border:1px solid #dfe6e8;border-radius:13px;padding:21px}
+.steps{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;margin-bottom:16px;gap:8px;font-weight:600;font-size:14px}
+.steps b{margin-right:8px;color:#53707e}.steps span{color:#728491}.steps .done,.done b{color:#007663}.steps em{height:1px;background:#d4e0e4;flex:1;max-width:64px}
+.grid{display:grid;grid-template-columns:1fr 1.16fr;gap:16px}
+section{min-width:0;overflow-wrap:anywhere}
+.badge{background:#fff2d4;color:#8b5400;border-radius:6px;padding:4px 9px;font-size:13px;font-weight:600}.approved{background:#ddf7ef;color:#006a55}.blocked{background:#ffebe9;color:#aa3829}
+.mail,.draft{font:16px/1.52 Arial,sans-serif;white-space:pre-wrap;color:#233c50}
+.mail{background:#f4f7f9;padding:14px;border-radius:8px;margin:12px 0 16px}
+label{display:block;color:#5a7281;font-size:13px;margin-bottom:4px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;border-top:1px solid #e2e9ec;padding-top:16px}
+.amount{background:#e3f6ee;border-radius:10px;color:#036754;padding:13px 18px;margin:12px 0 16px}.amount b{font-size:28px;letter-spacing:-.6px}.amount small{color:inherit}
+.warn{background:#fff0e9;color:#903821}.draft{margin:12px 0}.bar{padding-top:14px;border-top:1px solid #dfe6e8;margin-top:12px}
+#history{margin:16px 0;padding:15px 21px}.item{border:0;border-top:1px solid #e0e7eb;border-radius:0;text-align:left;font-weight:400;padding:10px 6px;display:grid;grid-template-columns:1fr 2fr 1fr 1fr 1fr 1fr;align-items:center;width:100%;gap:10px}.selected{color:#006f60;background:#f3fbf8;font-weight:bold}
+footer{padding-bottom:20px;color:#607681;font-size:13px}.empty{text-align:center;padding:60px 10px}.empty p{margin:12px auto 22px;color:#5b7180}
+@media(max-width:800px){main,nav>div{padding:0 12px}.grid{grid-template-columns:1fr}.steps{font-size:12px;padding:12px;gap:4px}.steps b,.steps em{display:none}.item{grid-template-columns:1fr 2fr 1fr}section{padding:14px}nav small{font-size:11px}strong{font-size:16px}}
+</style>
+<nav><div><strong><i></i>Inquiry Desk</strong><small id="mode">● 本地服务</small></div></nav>
+<main><header class="row"><div><h1>外贸询盘审核</h1><div class="muted" id="hint">监控 data/inbox 目录</div></div>
+<div class="row"><a href="/export">导出台账 ↓</a><button id="upload">导入 .eml</button><input hidden id="pick" type="file" accept=".eml"><button class="primary" id="demo">模拟首封来信</button></div></header>
+<div id="view"></div><section id="history"></section><footer>单品询盘 · 所有金额均为美元基础货款 · 导出草稿后仍需手动发送</footer></main>
+<script>
+const $=s=>document.getElementById(s),esc=x=>String(x??'待确认').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+let sel=null,last='',rows=[],step=1,run='',busy=false,ai=false;
+const num=n=>Number(n).toLocaleString('en-US'),money=n=>Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const label={pending:'待审核',blocked:'需人工核价',approved:'已审核'};
+function paint(){
+let r=rows.find(x=>x.id===sel)||rows[0];
+$('history').hidden=!r;
+if(!r){$('view').innerHTML='<section class="empty"><h1>等待第一封询盘</h1><p>放入英文邮件文件，或使用 Anna 的三封模拟来信体验自动核价和异常拦截。</p><button class="primary" onclick="$(\'demo\').click()">开始模拟处理 →</button></section>';return}
+let s=r.state,versions=rows.filter(x=>x.thread===r.thread),prev=versions[versions.indexOf(r)+1],old=r.id!==versions[0].id,fail=r.status==='blocked',ok=r.status==='approved';
+let sim=/^<[0-9a-f]{16}-b20-/.test(r.mid),fields={'产品型号':s.sku,'规格':s.finish,'交付目的地':s.city,'收件邮编':s.zip,'客户期望到货日':s.by,'标志宽度':s.logo?s.width:'未提及'};
+let diff=prev&&prev.state.qty&&s.qty&&s.qty!==prev.state.qty?'数量由 '+num(prev.state.qty)+' 改为 '+num(s.qty)+' 个'+(prev.unit&&r.unit?'　单价 $'+prev.unit+' → $'+r.unit:''):'';
+$('view').innerHTML=`<div class="steps">${['接收邮件','提取需求','分档核价','记录台账','人工审核'].map((t,i)=>`<span class="${(i===4?ok:i===2||i===1?!fail:true)?'done':''}"><b>0${i+1}</b>${t}</span>`).join('<em></em>')}</div>
+<div class="grid"><section><div class="row"><b>客户来信　/　V${versions.length-versions.indexOf(r)}</b><span class="muted">${sim?'模拟数据 · ':''}${esc(r.engine)}</span></div>
+<div style="margin-top:12px"><b>${esc(r.subject)}</b></div><small>${esc(r.sender)}　·　${esc(r.stamp.replace('T',' '))}</small>
+<div class="mail">${esc(r.body||'无可用文本')}</div>
+<h2>询盘信息 ${prev?'· 合并历史需求':''}</h2><div class="fields">${Object.entries(fields).map(([k,v])=>`<div><label>${k}</label><b>${esc(v)}</b></div>`).join('')}</div></section>
+<section><div class="row"><b>报价核算</b><span class="badge ${r.status}">${old?'历史版本':label[r.status]}</span></div>
+${fail?`<div class="amount warn"><b>已停止报价</b><p>${esc(r.reason)}</p></div><h2>本轮未生成回信</h2><p>业务员需核对最新来信和适用价格，历史版本的草稿已锁定。</p>`:
+`<div class="amount"><div class="row"><span>${num(s.qty)} 个 × $${esc(r.unit)} / 个</span><b>$${money(r.amount)}</b></div><small>${diff||'基础货款 · 未计印标、运费及税费'}</small></div>
+<b>英文回复草稿</b><div class="draft">${esc(r.draft)}</div>
+<div class="row bar"><small>人工复核 · 单价、附加费与交期</small><button class="primary" id="release" ${old?'disabled':''}>${old?'历史草稿已锁定':ok?'再次下载草稿':'审核通过并下载草稿'}</button></div>`}</section></div>`;
+if($('release'))$('release').onclick=()=>post('/release',String(r.id));
+$('history').innerHTML='<h2>询盘台账　<small>'+rows.length+' 封邮件 · 点击查看版本</small></h2>'+rows.map(x=>`<button class="item ${r.id===x.id?'selected':''}" data-id="${x.id}"><span>#${String(x.id).padStart(3,'0')}</span><span>${esc(x.sender)}</span><span>${esc(x.state.sku||'—')}</span><span>${x.state.qty?num(x.state.qty)+' 个':'—'}</span><span>${x.amount?'$'+money(x.amount):'—'}</span><span>${label[x.status]}</span></button>`).join('');
+document.querySelectorAll('.item').forEach(b=>b.onclick=()=>{sel=+b.dataset.id;paint()})
+}
+async function refresh(){let data=await (await fetch('/list')).json(),key=JSON.stringify(data);if(key===last)return;last=key;ai=data.ai;
+$('mode').textContent='● 目录监听中 · '+(ai?'外部模型已启用，模拟仍用规则':'本地规则模式');
+if(data.notice)$('hint').textContent=data.notice;
+if(data.rows[0]?.id!==rows[0]?.id)sel=null;rows=data.rows;paint()}
+async function post(path,body){
+if(busy)return;busy=true;$('hint').textContent='正在处理…';
+try{let r=await fetch(path,{method:'POST',headers:{'X-Desk':'1'},body});
+if(!r.ok)throw Error(await r.text());
+if(path==='/release'){let a=document.createElement('a');a.download='reply-'+body+'.eml';a.href=URL.createObjectURL(await r.blob());a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);$('hint').textContent='已导出草稿 · 未发送'}
+else $('hint').textContent=await r.text();
+if(path==='/demo'){step=step%3+1;$('demo').textContent=['','新一轮模拟','模拟客户改量','模拟超范围询价'][step]}
+await refresh()}catch(e){$('hint').textContent=e.message}finally{busy=false}}
+$('demo').onclick=()=>{if(step===1)run=crypto.randomUUID().replaceAll('-','').slice(0,16);post('/demo',JSON.stringify({step,run}))};
+$('upload').onclick=()=>{if(!ai||confirm('已启用模型，会将邮件正文发往配置的模型服务。确认已脱敏并获授权？'))$('pick').click()};
+$('pick').onchange=e=>{let f=e.target.files[0];if(f)post('/upload',f);e.target.value=''};
+refresh();setInterval(()=>{if(!busy)refresh().catch(()=>{$('mode').textContent='服务已断开';last=''})},1800);
+</script></html>

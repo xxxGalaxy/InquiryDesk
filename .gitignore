@@ -1,0 +1,25 @@
+# Local mail, generated replies, ledgers and user-specific configuration
+/data/
+/test-data/
+/showcase/
+*.eml
+!/samples/01.eml
+!/samples/02.eml
+!/samples/03.eml
+*.sqlite*
+*.log
+*.part
+cursor-*
+rfq*.csv
+.env
+.env.*
+*.key
+*.pem
+
+# Python and OS files
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.DS_Store
+Thumbs.db
